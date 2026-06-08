@@ -1,0 +1,82 @@
+Technology lifecycle, patch posture, and virtual patching plan:
+
+1. Maintain one master technology lifecycle reference table for all tracked technologies.
+   - technology_type: OS, DB, middleware, application, appliance
+   - technology_name: Windows Server, Ubuntu, Oracle DB, SQL Server, PostgreSQL, etc.
+   - latest_supported_version
+   - latest_patch_version / latest_build
+   - eol_date
+   - eos_date
+   - vendor_url / evidence_reference
+   - owner
+   - last_reviewed_at
+
+2. Collect asset and technology baseline from Lansweeper.
+   - hostname, IP, asset type, owner, criticality
+   - OS name, OS version, OS build, last OS patch/hotfix date
+   - installed DB/software names and versions
+   - last seen / scan freshness
+
+3. Enrich OS, DB, and software posture from Rapid7.
+   - detected OS and software fingerprints
+   - vulnerabilities and CVEs
+   - missing OS patches
+   - missing DB/application patches
+   - scan date and stale scan status
+
+4. Track Trend Micro protection and virtual patching records.
+   - asset protected or not protected
+   - agent online/offline
+   - assigned policy
+   - virtual patching / IPS enabled or disabled
+   - applied virtual patch rule IDs
+   - mapped CVEs
+   - rule last updated date
+   - mode: prevent or detect
+   - status: covered, partially covered, not covered, stale
+
+5. Treat Trend Micro virtual patching as a compensating control.
+   - It blocks or detects exploitation before the real vendor patch is installed.
+   - It is not a replacement for OS/DB/application patching.
+   - GRC status should show: patch missing, virtually protected, expiry/exception date.
+
+6. Match all tool records back to the same asset baseline.
+   - Match by hostname, FQDN, IP, MAC, serial number where available.
+   - Keep match confidence and source evidence.
+   - Save raw API/export snapshots for audit evidence.
+
+7. Generate lifecycle and patch findings.
+   - supported
+   - EOL soon: within 30/60/90 days
+   - EOL/EOS
+   - latest patch missing
+   - critical patch missing
+   - vulnerable but virtually patched
+   - vulnerable and not virtually patched
+   - unknown version / unknown patch state
+
+8. Add GRC dashboard panels and exports.
+   - Technology Lifecycle Risk
+   - OS Patch Posture
+   - DB Version and Patch Compliance
+   - Trend Micro Virtual Patch Coverage
+   - Unknown / stale scan data
+   - CSV export for audit and evidence.
+
+9. Automate regular checks.
+   - Daily/weekly scheduled run.
+   - Fetch readonly API/export data from Lansweeper, Rapid7, Trend Micro, QRadar, and PAM.
+   - Normalize, match, score, and save findings.
+   - Alert/report high-risk EOL/EOS or unpatched critical systems.
+
+Coverage reconciliation rebuild phases:
+1. Add selected-tools run model/migration and shared snapshot conventions.
+2. Build new Run Reconciliation UI with required Lansweeper and optional Trend Micro/Rapid7.
+3. Keep Lansweeper native Excel collector under shared CoverageRun only.
+4. Implement Trend Micro coverage collector writing only NormalizedAsset.
+5. Implement Rapid7 live API coverage collector writing only NormalizedAsset.
+6. Implement matching engine and save CoverageResult/CoverageToolMatch.
+7. Build new run-based coverage results/history pages.
+8. Remove old upload reconciliation, standalone sync pages, QRadar/PAM paths, and old connector tables.
+9. Add last-30 raw snapshot retention cleanup.
+10. Run full verification and fix regressions.

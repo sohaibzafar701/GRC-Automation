@@ -1,0 +1,298 @@
+{% extends "base.html" %}
+{% block title %}Run Reconciliation · Security Inventory Hub{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+  <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+    <div class="max-w-3xl">
+      <p class="text-[11px] font-semibold uppercase tracking-[0.22em] text-teal-400/90">One-click coverage cycle</p>
+      <h1 class="mt-2 text-3xl font-semibold tracking-tight text-white">Run Reconciliation</h1>
+      <p class="mt-2 text-sm leading-relaxed text-zinc-400">
+        One run creates one shared snapshot across selected tools. Lansweeper is always required as the inventory baseline.
+      </p>
+    </div>
+  </div>
+
+  {% if error_message %}
+  <div role="alert" class="rounded-xl border border-red-900/60 bg-red-950/40 px-4 py-3 text-sm text-red-200 ring-1 ring-red-500/20">
+    {{ error_message }}
+  </div>
+  {% endif %}
+  {% if warning_message %}
+  <div role="status" class="rounded-xl border border-amber-900/50 bg-amber-950/30 px-4 py-3 text-sm text-amber-100 ring-1 ring-amber-500/15">
+    {{ warning_message }}
+  </div>
+  {% endif %}
+  {% if success_message %}
+  <div role="status" class="rounded-xl border border-emerald-900/50 bg-emerald-950/30 px-4 py-3 text-sm text-emerald-100 ring-1 ring-emerald-500/15">
+    {{ success_message }}
+  </div>
+  {% endif %}
+
+  <section class="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-5 shadow-xl shadow-black/25 ring-1 ring-white/[0.03]">
+    <form action="/coverage/run/start" method="post" class="space-y-5" id="coverage-run-form">
+      <div class="grid gap-3 md:grid-cols-3">
+        <label class="rounded-xl border border-teal-500/30 bg-teal-500/10 p-4 text-teal-100 ring-1 ring-teal-500/15">
+          <span class="flex items-center gap-3">
+            <input type="checkbox" checked disabled class="h-4 w-4 rounded border-teal-500/50 bg-zinc-950 text-teal-500">
+            <span class="font-semibold">Lansweeper</span>
+          </span>
+          <span class="mt-2 block text-xs text-teal-200/75">Required source of truth. Native Excel export.</span>
+        </label>
+
+        <label class="cursor-pointer rounded-xl border border-zinc-800 bg-zinc-950/50 p-4 text-zinc-200 transition hover:border-teal-500/35">
+          <span class="flex items-center gap-3">
+            <input type="checkbox" name="tool_trendmicro" {% if default_tool_trendmicro %}checked{% endif %} class="h-4 w-4 rounded border-zinc-600 bg-zinc-900 text-teal-500">
+            <span class="font-semibold">Trend Micro</span>
+          </span>
+          <span class="mt-2 block text-xs text-zinc-500">Fresh endpoint/server API fetch.</span>
+        </label>
+
+        <label class="cursor-pointer rounded-xl border border-zinc-800 bg-zinc-950/50 p-4 text-zinc-200 transition hover:border-teal-500/35">
+          <span class="flex items-center gap-3">
+            <input type="checkbox" name="tool_rapid7" {% if default_tool_rapid7 %}checked{% endif %} class="h-4 w-4 rounded border-zinc-600 bg-zinc-900 text-teal-500">
+            <span class="font-semibold">Rapid7</span>
+          </span>
+          <span class="mt-2 block text-xs text-zinc-500">Fresh InsightVM/Nexpose assets API fetch.</span>
+        </label>
+      </div>
+
+      <div class="rounded-xl border border-zinc-800 bg-zinc-950/45 px-4 py-3 text-xs text-zinc-500">
+        If any selected source fails, the whole run fails. Rerun with a failing optional source unchecked if needed.
+      </div>
+
+      <button type="submit" id="coverage-run-submit" class="rounded-lg bg-gradient-to-r from-teal-600 to-emerald-700 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-teal-900/30 transition hover:from-teal-500 hover:to-emerald-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/60 focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-950 disabled:cursor-not-allowed disabled:opacity-60">
+        Run Reconciliation
+      </button>
+    </form>
+  </section>
+
+  <div id="coverage-run-modal" class="fixed inset-0 z-[100] hidden items-center justify-center bg-black/70 px-4 backdrop-blur-sm">
+    <div class="w-full max-w-2xl rounded-2xl border border-zinc-700 bg-zinc-950 p-5 shadow-2xl shadow-black ring-1 ring-white/[0.05]">
+      <div class="flex items-start justify-between gap-4">
+        <div>
+          <p class="text-[10px] font-semibold uppercase tracking-[0.22em] text-teal-400">Coverage Run</p>
+          <h2 class="mt-1 text-xl font-semibold text-white">Syncing selected tools</h2>
+          <p id="coverage-run-modal-status" class="mt-1 text-sm text-zinc-400">Starting run...</p>
+        </div>
+        <span id="coverage-run-modal-badge" class="rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-200">queued</span>
+      </div>
+
+      <div id="coverage-run-tool-list" class="mt-5 space-y-3"></div>
+
+      <div id="coverage-run-error" class="mt-4 hidden rounded-xl border border-red-900/60 bg-red-950/40 px-4 py-3 text-sm text-red-200"></div>
+
+      <div class="mt-5 flex flex-wrap justify-end gap-2">
+        <a id="coverage-run-results-link" href="/coverage/results" class="hidden rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-500">View Results</a>
+        <button type="button" id="coverage-run-close" class="rounded-lg border border-zinc-700 bg-zinc-900 px-4 py-2 text-sm font-semibold text-zinc-200 transition hover:bg-zinc-800">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <section class="rounded-2xl border border-zinc-800 bg-zinc-900/40 p-5 ring-1 ring-white/[0.03]">
+    <h2 class="text-sm font-semibold text-white">Recent Runs</h2>
+    <div class="mt-4 overflow-x-auto">
+      <table class="min-w-full text-left text-sm">
+        <thead>
+          <tr class="border-b border-zinc-800 text-[10px] uppercase tracking-wider text-zinc-500">
+            <th class="py-2 pr-4 font-semibold">Run</th>
+            <th class="py-2 pr-4 font-semibold">Status</th>
+            <th class="py-2 pr-4 font-semibold">Selected Tools</th>
+            <th class="py-2 pr-4 font-semibold">Started</th>
+            <th class="py-2 pr-4 font-semibold">Finished</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-zinc-800/80">
+          {% for run in recent_runs %}
+          <tr>
+            <td class="py-2 pr-4 font-mono text-zinc-200">#{{ run.id }}</td>
+            <td class="py-2 pr-4">
+              <span class="rounded-full px-2 py-0.5 text-xs font-semibold {% if run.status == 'completed' %}bg-emerald-500/15 text-emerald-300{% elif run.status == 'failed' %}bg-red-500/15 text-red-300{% else %}bg-amber-500/15 text-amber-200{% endif %}">
+                {{ run.status }}
+              </span>
+            </td>
+            <td class="py-2 pr-4 font-mono text-xs text-zinc-400">{{ run.selected_tools }}</td>
+            <td class="py-2 pr-4 font-mono text-xs text-zinc-500">{{ run.started_at }}</td>
+            <td class="py-2 pr-4 font-mono text-xs text-zinc-500">{{ run.finished_at or '—' }}</td>
+          </tr>
+          {% else %}
+          <tr>
+            <td colspan="5" class="py-8 text-center text-sm text-zinc-500">No coverage runs yet.</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+  var form = document.getElementById('coverage-run-form');
+  var submit = document.getElementById('coverage-run-submit');
+  var modal = document.getElementById('coverage-run-modal');
+  var statusText = document.getElementById('coverage-run-modal-status');
+  var badge = document.getElementById('coverage-run-modal-badge');
+  var toolList = document.getElementById('coverage-run-tool-list');
+  var errorBox = document.getElementById('coverage-run-error');
+  var resultsLink = document.getElementById('coverage-run-results-link');
+  var closeButton = document.getElementById('coverage-run-close');
+  var pollTimer = null;
+
+  function showModal() {
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+  }
+
+  function hideModal() {
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+    if (pollTimer) window.clearTimeout(pollTimer);
+    if (submit) submit.disabled = false;
+  }
+
+  function toneFor(status) {
+    if (status === 'success' || status === 'completed') return 'border-emerald-500/25 bg-emerald-500/10 text-emerald-200';
+    if (status === 'failed') return 'border-red-500/25 bg-red-500/10 text-red-200';
+    if (status === 'running') return 'border-sky-500/25 bg-sky-500/10 text-sky-200';
+    return 'border-amber-500/25 bg-amber-500/10 text-amber-200';
+  }
+
+  var PHASE_LABELS = {
+    'fetching': 'Fetching data',
+    'saving': 'Saving snapshot',
+    'normalizing': 'Normalizing',
+    'done': 'Done'
+  };
+
+  function progressFor(tool) {
+    if (tool.status === 'failed') return {pct: 100, barClass: 'bg-red-500'};
+    if (tool.status === 'success' || tool.status === 'completed') return {pct: 100, barClass: 'bg-emerald-500'};
+    switch (tool.phase) {
+      case 'fetching': return {pct: 35, barClass: 'bg-sky-500'};
+      case 'saving': return {pct: 60, barClass: 'bg-sky-500'};
+      case 'normalizing': return {pct: 85, barClass: 'bg-sky-500'};
+      case 'done': return {pct: 100, barClass: 'bg-emerald-500'};
+      default: return {pct: 8, barClass: 'bg-amber-500'};
+    }
+  }
+
+  function labelFor(tool) {
+    if (tool.status === 'failed') return 'Failed';
+    if (tool.status === 'success' || tool.status === 'completed') return 'Completed';
+    if (tool.status === 'running') return PHASE_LABELS[tool.phase] || 'Running';
+    return 'Queued';
+  }
+
+  function isActive(tool) {
+    return tool.status !== 'success' && tool.status !== 'completed' && tool.status !== 'failed';
+  }
+
+  function fmt(n) {
+    return Number(n || 0).toLocaleString();
+  }
+
+  function countLine(tool) {
+    // While fetching, show the live fetched count so it's clear work is happening.
+    if (tool.status === 'running' && tool.phase === 'fetching') {
+      return fmt(tool.raw_count) + ' assets fetched...';
+    }
+    return fmt(tool.normalized_count) + ' normalized / ' + fmt(tool.raw_count) + ' raw';
+  }
+
+  function renderTools(tools) {
+    toolList.innerHTML = '';
+    tools.forEach(function (tool) {
+      var row = document.createElement('div');
+      row.className = 'rounded-xl border border-zinc-800 bg-zinc-900/70 p-4';
+      var statusClass = toneFor(tool.status);
+      var prog = progressFor(tool);
+      var spinner = isActive(tool)
+        ? '<span class="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-sky-400/30 border-t-sky-300"></span>'
+        : '';
+      row.innerHTML =
+        '<div class="flex items-center justify-between gap-3">' +
+          '<div>' +
+            '<p class="font-semibold text-zinc-100">' + tool.source + '</p>' +
+            '<p class="mt-1 text-xs text-zinc-500">' + countLine(tool) + '</p>' +
+          '</div>' +
+          '<span class="flex items-center gap-2">' +
+            spinner +
+            '<span class="rounded-full border px-2.5 py-1 text-xs font-semibold ' + statusClass + '">' + labelFor(tool) + '</span>' +
+          '</span>' +
+        '</div>' +
+        '<div class="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">' +
+          '<div class="h-full rounded-full transition-all duration-500 ' + prog.barClass + '" style="width:' + prog.pct + '%"></div>' +
+        '</div>' +
+        (tool.error ? '<p class="mt-3 rounded-lg bg-red-950/40 px-3 py-2 text-xs text-red-200">' + tool.error + '</p>' : '');
+      toolList.appendChild(row);
+    });
+  }
+
+  function poll(runId) {
+    fetch('/coverage/run/' + runId + '/status', {headers: {'Accept': 'application/json'}})
+      .then(function (res) { return res.json(); })
+      .then(function (data) {
+        badge.textContent = data.status;
+        badge.className = 'rounded-full border px-3 py-1 text-xs font-semibold ' + toneFor(data.status);
+        statusText.textContent = 'Run #' + data.run_id + ' is ' + data.status + '.';
+        renderTools(data.tools || []);
+
+        if (data.status === 'completed') {
+          statusText.textContent = 'Run #' + data.run_id + ' completed. ' + data.results_count + ' results created.';
+          resultsLink.href = data.results_url;
+          resultsLink.classList.remove('hidden');
+          if (submit) submit.disabled = false;
+          return;
+        }
+        if (data.status === 'failed') {
+          errorBox.textContent = data.error || 'Coverage run failed.';
+          errorBox.classList.remove('hidden');
+          if (submit) submit.disabled = false;
+          return;
+        }
+        pollTimer = window.setTimeout(function () { poll(runId); }, 1500);
+      })
+      .catch(function (err) {
+        errorBox.textContent = String(err);
+        errorBox.classList.remove('hidden');
+        if (submit) submit.disabled = false;
+      });
+  }
+
+  if (form) {
+    form.addEventListener('submit', function (event) {
+      event.preventDefault();
+      if (submit) submit.disabled = true;
+      errorBox.classList.add('hidden');
+      resultsLink.classList.add('hidden');
+      toolList.innerHTML = '';
+      statusText.textContent = 'Starting run...';
+      badge.textContent = 'queued';
+      badge.className = 'rounded-full border px-3 py-1 text-xs font-semibold ' + toneFor('queued');
+      showModal();
+
+      fetch(form.action, {
+        method: 'POST',
+        body: new FormData(form),
+        headers: {'Accept': 'application/json'}
+      })
+        .then(function (res) { return res.json(); })
+        .then(function (data) {
+          statusText.textContent = 'Run #' + data.run_id + ' queued.';
+          poll(data.run_id);
+        })
+        .catch(function (err) {
+          errorBox.textContent = String(err);
+          errorBox.classList.remove('hidden');
+          if (submit) submit.disabled = false;
+        });
+    });
+  }
+
+  if (closeButton) closeButton.addEventListener('click', hideModal);
+})();
+</script>
+{% endblock %}

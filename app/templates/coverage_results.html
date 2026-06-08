@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}Coverage Results · Security Inventory Hub{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+  <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+    <div>
+      <p class="text-[11px] font-semibold uppercase tracking-[0.22em] text-teal-400/90">Coverage Results</p>
+      <h1 class="mt-2 text-3xl font-semibold tracking-tight text-white">
+        {% if run %}Run #{{ run.id }}{% else %}No Completed Run{% endif %}
+      </h1>
+      <p class="mt-2 text-sm text-zinc-400">
+        Results are generated from one shared run snapshot across selected tools.
+      </p>
+    </div>
+    <a href="/coverage" class="rounded-lg bg-teal-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-teal-500">Run Again</a>
+  </div>
+
+  {% if error_message %}
+  <div class="rounded-xl border border-red-900/60 bg-red-950/40 px-4 py-3 text-sm text-red-200">{{ error_message }}</div>
+  {% endif %}
+  {% if success_message %}
+  <div class="rounded-xl border border-emerald-900/50 bg-emerald-950/30 px-4 py-3 text-sm text-emerald-100">{{ success_message }}</div>
+  {% endif %}
+
+  {% if run %}
+  <section class="grid gap-3 md:grid-cols-4">
+    <div class="rounded-xl border border-zinc-800 bg-zinc-900/50 p-4">
+      <p class="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Lansweeper Assets</p>
+      <p class="mt-2 font-mono text-2xl font-semibold text-white">{{ total }}</p>
+    </div>
+    <div class="rounded-xl border border-teal-900/40 bg-teal-950/20 p-4">
+      <p class="text-[10px] font-semibold uppercase tracking-wider text-teal-400">Trend Micro Covered</p>
+      <p class="mt-2 font-mono text-2xl font-semibold text-teal-100">{{ covered_tm }}</p>
+    </div>
+    <div class="rounded-xl border border-amber-900/40 bg-amber-950/20 p-4">
+      <p class="text-[10px] font-semibold uppercase tracking-wider text-amber-300">Rapid7 Covered</p>
+      <p class="mt-2 font-mono text-2xl font-semibold text-amber-100">{{ covered_r7 }}</p>
+    </div>
+    <div class="rounded-xl border border-zinc-800 bg-zinc-900/50 p-4">
+      <p class="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Run Status</p>
+      <p class="mt-2 font-mono text-2xl font-semibold text-white">{{ run.status }}</p>
+    </div>
+  </section>
+
+  <section class="rounded-xl border border-zinc-800 bg-zinc-900/40 p-4">
+    <h2 class="text-sm font-semibold text-white">Collector Status</h2>
+    <div class="mt-3 grid gap-3 md:grid-cols-3">
+      {% for status in statuses %}
+      <div class="rounded-lg border border-zinc-800 bg-zinc-950/50 p-3">
+        <div class="flex items-center justify-between gap-3">
+          <span class="font-semibold text-zinc-100">{{ status.source_name }}</span>
+          <span class="rounded-full px-2 py-0.5 text-xs {% if status.status == 'success' %}bg-emerald-500/15 text-emerald-300{% elif status.status == 'failed' %}bg-red-500/15 text-red-300{% else %}bg-amber-500/15 text-amber-200{% endif %}">{{ status.status }}</span>
+        </div>
+        <p class="mt-2 text-xs text-zinc-500">{{ status.normalized_count }} normalized / {{ status.raw_count }} raw</p>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <div class="flex flex-wrap gap-2">
+    <a href="/coverage/results?run={{ run.id }}&filter=all" class="rounded-md px-3 py-1.5 text-xs font-semibold {% if filter_value == 'all' %}bg-zinc-700 text-white{% else %}bg-zinc-900 text-zinc-400{% endif %}">All</a>
+    <a href="/coverage/results?run={{ run.id }}&filter=missing_trendmicro" class="rounded-md px-3 py-1.5 text-xs font-semibold {% if filter_value == 'missing_trendmicro' %}bg-zinc-700 text-white{% else %}bg-zinc-900 text-zinc-400{% endif %}">Missing Trend Micro</a>
+    <a href="/coverage/results?run={{ run.id }}&filter=missing_rapid7" class="rounded-md px-3 py-1.5 text-xs font-semibold {% if filter_value == 'missing_rapid7' %}bg-zinc-700 text-white{% else %}bg-zinc-900 text-zinc-400{% endif %}">Missing Rapid7</a>
+    <a href="/coverage/results?run={{ run.id }}&filter=missing_any" class="rounded-md px-3 py-1.5 text-xs font-semibold {% if filter_value == 'missing_any' %}bg-zinc-700 text-white{% else %}bg-zinc-900 text-zinc-400{% endif %}">Missing Any</a>
+  </div>
+
+  <section class="overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/45 shadow-xl shadow-black/25 ring-1 ring-white/[0.03]">
+    <div class="max-h-[65vh] overflow-auto">
+      <table class="min-w-full text-left text-sm">
+        <thead class="sticky top-0 z-10 bg-zinc-950/95">
+          <tr class="border-b border-zinc-800 text-[10px] uppercase tracking-wider text-zinc-500">
+            <th class="px-4 py-3">Hostname</th>
+            <th class="px-4 py-3">IP</th>
+            <th class="px-4 py-3">Type</th>
+            <th class="px-4 py-3">Trend Micro</th>
+            <th class="px-4 py-3">Rapid7</th>
+            <th class="px-4 py-3">Score</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-zinc-800/80">
+          {% for row in results %}
+          <tr class="hover:bg-zinc-800/35">
+            <td class="px-4 py-2.5 font-medium text-zinc-200">{{ row.hostname }}</td>
+            <td class="px-4 py-2.5 font-mono text-xs text-zinc-400">{{ row.ip_address }}</td>
+            <td class="px-4 py-2.5 text-zinc-400">{{ row.asset_type }}</td>
+            <td class="px-4 py-2.5">{% if row.covered_by_trendmicro %}<span class="text-emerald-300">Covered</span>{% else %}<span class="text-red-300">Missing</span>{% endif %}</td>
+            <td class="px-4 py-2.5">{% if row.covered_by_rapid7 %}<span class="text-emerald-300">Covered</span>{% else %}<span class="text-red-300">Missing</span>{% endif %}</td>
+            <td class="px-4 py-2.5 font-mono text-zinc-200">{{ row.coverage_score }}%</td>
+          </tr>
+          {% else %}
+          <tr>
+            <td colspan="6" class="px-4 py-10 text-center text-sm text-zinc-500">No results for this run/filter.</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% else %}
+  <section class="rounded-2xl border border-zinc-800 bg-zinc-900/45 p-8 text-center text-zinc-500">
+    No completed coverage run exists yet.
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

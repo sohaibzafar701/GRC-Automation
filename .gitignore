@@ -1,0 +1,33 @@
+# Python / venv
+.venv/
+__pycache__/
+*.pyc
+
+# Secrets
+.env
+
+# Local databases / runtime state
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# IDE / editor
+.cursor/
+
+# Snapshot / evidence data (large + sensitive)
+data/snapshots/
+
+# Large exported inventory / working files
+files/
+output/
+lansweeper-assets/
+*.xlsx
+*.xls
+*.csv
+*.rar
+
+# Claude workspace artifacts (if present)
+.claude/
+

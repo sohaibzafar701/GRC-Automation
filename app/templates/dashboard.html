@@ -1,0 +1,305 @@
+{% extends "base.html" %}
+{% block title %}Coverage Dashboard · Security Inventory Hub{% endblock %}
+
+{% macro tone_classes(tone) -%}
+  {%- if tone == 'green' -%}border-emerald-500/30 bg-emerald-500/10 text-emerald-200 ring-emerald-500/15
+  {%- elif tone == 'yellow' -%}border-amber-500/30 bg-amber-500/10 text-amber-100 ring-amber-500/15
+  {%- elif tone == 'orange' -%}border-orange-500/30 bg-orange-500/10 text-orange-100 ring-orange-500/15
+  {%- elif tone == 'red' -%}border-red-500/30 bg-red-500/10 text-red-100 ring-red-500/15
+  {%- else -%}border-zinc-700 bg-zinc-800/45 text-zinc-300 ring-white/[0.03]
+  {%- endif -%}
+{%- endmacro %}
+
+{% macro count_value(value) -%}
+  {%- if value is none -%}Pending{%- else -%}{{ value }}{%- endif -%}
+{%- endmacro %}
+
+{% macro cell_value(cell) -%}
+  {%- if cell.available -%}
+    <span class="font-mono text-sm font-semibold tabular-nums text-white">{{ cell.count }}</span>
+    <span class="text-[11px] text-zinc-400">{{ cell.pct }}%</span>
+  {%- else -%}
+    <span class="text-xs font-medium text-zinc-400">{{ cell.label }}</span>
+  {%- endif -%}
+{%- endmacro %}
+
+{% block content %}
+<div class="space-y-8">
+  {% if error_message %}
+  <div role="alert" class="rounded-xl border border-red-900/60 bg-red-950/40 px-4 py-3 text-sm text-red-200 ring-1 ring-red-500/20">
+    {{ error_message }}
+  </div>
+  {% endif %}
+  {% if warning_message %}
+  <div role="status" class="rounded-xl border border-amber-900/50 bg-amber-950/30 px-4 py-3 text-sm text-amber-100 ring-1 ring-amber-500/15">
+    {{ warning_message }}
+  </div>
+  {% endif %}
+  {% if success_message %}
+  <div role="status" class="rounded-xl border border-emerald-900/50 bg-emerald-950/30 px-4 py-3 text-sm text-emerald-100 ring-1 ring-emerald-500/15">
+    {{ success_message }}
+  </div>
+  {% endif %}
+
+  <section class="overflow-hidden rounded-2xl border border-zinc-800 bg-gradient-to-br from-zinc-900/95 via-zinc-950/95 to-zinc-950 shadow-2xl shadow-black/30 ring-1 ring-white/[0.04]">
+    <div class="grid gap-6 p-5 lg:grid-cols-[1.4fr_1fr] lg:p-6">
+      <div class="space-y-4">
+        <div>
+          <p class="text-[11px] font-semibold uppercase tracking-[0.22em] text-teal-400/90">Coverage Dashboard</p>
+          <h1 class="mt-2 text-3xl font-semibold tracking-tight text-white sm:text-4xl">{{ dashboard.run.title }}</h1>
+          <p class="mt-2 max-w-3xl text-sm leading-relaxed text-zinc-400">
+            Matrix-first view for asset coverage, prioritized gaps, source health, and operational queues.
+          </p>
+        </div>
+        {% if dashboard.run.warning %}
+        <div class="rounded-xl border border-amber-500/25 bg-amber-500/10 px-4 py-3 text-sm text-amber-100 ring-1 ring-amber-500/15">
+          Partial run: {{ dashboard.run.warning }}
+        </div>
+        {% endif %}
+        <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div class="rounded-xl border border-zinc-800 bg-zinc-950/60 p-3">
+            <p class="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Last run</p>
+            <p class="mt-1 font-mono text-sm text-zinc-100">{{ dashboard.run.last_run }}</p>
+          </div>
+          <div class="rounded-xl border {{ tone_classes(dashboard.run.status_tone) }} p-3 ring-1">
+            <p class="text-[10px] font-semibold uppercase tracking-wider opacity-75">Run status</p>
+            <p class="mt-1 font-mono text-sm font-semibold">{{ dashboard.run.status }}</p>
+          </div>
+          <div class="rounded-xl border border-zinc-800 bg-zinc-950/60 p-3">
+            <p class="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Duration</p>
+            <p class="mt-1 font-mono text-sm text-zinc-100">{{ dashboard.run.duration }}</p>
+          </div>
+          <div class="rounded-xl border border-zinc-800 bg-zinc-950/60 p-3">
+            <p class="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Next run</p>
+            <p class="mt-1 font-mono text-sm text-zinc-100">{{ dashboard.run.next_run }}</p>
+          </div>
+        </div>
+      </div>
+      <div class="flex flex-col justify-between gap-4 rounded-2xl border border-zinc-800 bg-zinc-950/55 p-4">
+        <div class="space-y-3">
+          <div class="flex items-center justify-between gap-3">
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Trigger</span>
+            <span class="rounded-full border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-zinc-300">{{ dashboard.run.trigger }}</span>
+          </div>
+          <div class="flex items-center justify-between gap-3">
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Baseline</span>
+            <span class="font-mono text-xs text-teal-300">{{ dashboard.run.baseline }}</span>
+          </div>
+        </div>
+        <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+          <a href="/coverage" class="w-full rounded-lg bg-gradient-to-r from-teal-600 to-emerald-700 px-3 py-2.5 text-center text-sm font-semibold text-white shadow-lg shadow-teal-900/30 transition hover:from-teal-500 hover:to-emerald-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/60 focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-950">
+            Run Now
+          </a>
+          <a href="/coverage" class="rounded-lg border border-zinc-700 bg-zinc-800/80 px-3 py-2.5 text-center text-sm font-semibold text-zinc-200 transition hover:border-teal-500/40 hover:bg-zinc-800">View Run History</a>
+          <a href="/coverage" class="rounded-lg border border-zinc-700 bg-zinc-800/60 px-3 py-2.5 text-center text-sm font-semibold text-zinc-200 transition hover:border-teal-500/40 hover:bg-zinc-800">Settings</a>
+          <a href="/coverage/results" class="rounded-lg border border-zinc-700 bg-zinc-800/60 px-3 py-2.5 text-center text-sm font-semibold text-zinc-200 transition hover:border-teal-500/40 hover:bg-zinc-800">Results</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+    {% for kpi in dashboard.kpis %}
+    <a href="{{ kpi.href }}" class="group rounded-xl border border-zinc-800 bg-zinc-900/60 p-4 ring-1 ring-white/[0.03] transition hover:-translate-y-0.5 hover:border-teal-500/35 hover:bg-zinc-900">
+      <p class="min-h-8 text-[10px] font-semibold uppercase tracking-wider text-zinc-500 group-hover:text-teal-300">{{ kpi.label }}</p>
+      <p class="mt-2 font-mono text-2xl font-semibold tabular-nums text-white">{{ kpi.value }}</p>
+      <div class="mt-2 flex items-center justify-between gap-2 text-[11px]">
+        <span class="text-zinc-500">{{ kpi.percent }}</span>
+        <span class="rounded-full bg-zinc-800 px-2 py-0.5 font-mono text-zinc-300">{{ kpi.change }}</span>
+      </div>
+    </a>
+    {% endfor %}
+  </section>
+
+  <div class="grid gap-6 xl:grid-cols-[minmax(0,1.45fr)_minmax(360px,0.9fr)]">
+    <section class="overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/45 shadow-xl shadow-black/25 ring-1 ring-white/[0.03]">
+      <div class="border-b border-zinc-800 px-5 py-4">
+        <h2 class="text-sm font-semibold text-white">Coverage Matrix</h2>
+        <p class="mt-1 text-xs text-zinc-500">Covered count, percentage, and baseline delta by asset type and tool.</p>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="min-w-full text-left text-sm">
+          <thead class="bg-zinc-950/70">
+            <tr class="border-b border-zinc-800 text-[10px] uppercase tracking-wider text-zinc-500">
+              <th class="px-4 py-3 font-semibold">Asset Type</th>
+              {% for col in dashboard.matrix.columns %}
+              <th class="px-3 py-3 font-semibold">{{ col }}</th>
+              {% endfor %}
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-zinc-800/80">
+            {% for row in dashboard.matrix.rows %}
+            <tr class="hover:bg-zinc-800/30">
+              <td class="px-4 py-3">
+                <p class="font-semibold text-zinc-100">{{ row.label }}</p>
+                <p class="font-mono text-[11px] text-zinc-500">{{ row.total }} assets</p>
+              </td>
+              {% for cell in row.cells %}
+              <td class="px-3 py-3">
+                <a href="{{ cell.href }}" class="block rounded-lg border {{ tone_classes(cell.tone) }} px-3 py-2 ring-1 transition hover:brightness-110">
+                  <span class="flex items-baseline justify-between gap-2">{{ cell_value(cell) }}</span>
+                  <span class="mt-1 block text-[10px] opacity-75">{{ cell.delta }}</span>
+                </a>
+              </td>
+              {% endfor %}
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="rounded-2xl border border-zinc-800 bg-zinc-900/45 p-5 shadow-xl shadow-black/25 ring-1 ring-white/[0.03]">
+      <div class="flex items-center justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-semibold text-white">Gap Priority Panel</h2>
+          <p class="mt-1 text-xs text-zinc-500">Rule-based missing coverage groups ranked for action.</p>
+        </div>
+        <span class="rounded-full border border-zinc-700 bg-zinc-950 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-zinc-400">Rules</span>
+      </div>
+      <div class="mt-4 space-y-3">
+        {% for gap in dashboard.gap_priorities %}
+        <a href="{{ gap.href }}" class="block rounded-xl border border-zinc-800 bg-zinc-950/45 p-4 transition hover:border-teal-500/35 hover:bg-zinc-900/70">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <h3 class="text-sm font-semibold text-zinc-100">{{ gap.title }}</h3>
+              <p class="mt-1 text-xs leading-relaxed text-zinc-500">{{ gap.reason }}</p>
+            </div>
+            <span class="font-mono text-xl font-semibold tabular-nums {% if gap.count is none %}text-zinc-500{% elif gap.count > 0 %}text-amber-200{% else %}text-emerald-300{% endif %}">{{ count_value(gap.count) }}</span>
+          </div>
+          <div class="mt-3 flex items-center justify-between gap-3">
+            <span class="rounded-full border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-zinc-400">{{ gap.severity }}</span>
+            <span class="text-xs font-semibold text-teal-300">{{ gap.action }}</span>
+          </div>
+        </a>
+        {% endfor %}
+      </div>
+    </section>
+  </div>
+
+  <section class="rounded-2xl border border-zinc-800 bg-zinc-900/45 p-5 shadow-xl shadow-black/25 ring-1 ring-white/[0.03]">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h2 class="text-sm font-semibold text-white">Tool Health Panel</h2>
+        <p class="mt-1 text-xs text-zinc-500">Coverage trust depends on collector freshness and record volume.</p>
+      </div>
+      <span class="text-[10px] font-semibold uppercase tracking-wider text-zinc-600">Lansweeper · Trend Micro · Rapid7 · QRadar · PAM</span>
+    </div>
+    <div class="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-5">
+      {% for tool in dashboard.tool_health %}
+      <a href="{{ tool.href }}" class="rounded-xl border {{ tone_classes(tool.tone) }} p-4 ring-1 transition hover:brightness-110">
+        <div class="flex items-center justify-between gap-3">
+          <h3 class="font-semibold text-sm">{{ tool.name }}</h3>
+          <span class="rounded-full bg-black/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide">{{ tool.status }}</span>
+        </div>
+        <dl class="mt-4 space-y-2 text-xs">
+          <div class="flex justify-between gap-3">
+            <dt class="opacity-70">Last fetch</dt>
+            <dd class="font-mono text-right">{{ tool.last_successful_fetch }}</dd>
+          </div>
+          <div class="flex justify-between gap-3">
+            <dt class="opacity-70">Records</dt>
+            <dd class="font-mono">{{ tool.records_collected }}</dd>
+          </div>
+          <div class="flex justify-between gap-3">
+            <dt class="opacity-70">Normalized</dt>
+            <dd class="font-mono">{{ tool.normalized_assets }}</dd>
+          </div>
+          <div class="flex justify-between gap-3">
+            <dt class="opacity-70">Duration</dt>
+            <dd class="font-mono text-right">{{ tool.collector_duration }}</dd>
+          </div>
+        </dl>
+        {% if tool.error %}
+        <p class="mt-3 rounded-lg bg-black/20 px-3 py-2 text-[11px] leading-snug">{{ tool.error }}</p>
+        {% endif %}
+      </a>
+      {% endfor %}
+    </div>
+  </section>
+
+  <div class="grid gap-6 xl:grid-cols-2">
+    <section class="rounded-2xl border border-zinc-800 bg-zinc-900/45 p-5 shadow-xl shadow-black/25 ring-1 ring-white/[0.03]">
+      <h2 class="text-sm font-semibold text-white">Asset Risk Segments</h2>
+      <p class="mt-1 text-xs text-zinc-500">Compact coverage concentration views; unavailable fields are shown as placeholders.</p>
+      <div class="mt-4 space-y-3">
+        {% for segment in dashboard.segments %}
+        <div class="rounded-xl border border-zinc-800 bg-zinc-950/45 p-4">
+          <div class="flex items-center justify-between gap-3">
+            <span class="text-sm font-medium text-zinc-200">{{ segment.name }}</span>
+            <span class="font-mono text-sm font-semibold {% if segment.pct is none %}text-zinc-500{% else %}text-white{% endif %}">{% if segment.pct is none %}Pending{% else %}{{ segment.pct }}%{% endif %}</span>
+          </div>
+          <div class="mt-3 h-2 rounded-full bg-zinc-800">
+            <div class="h-2 rounded-full {{ segment.bar_width_class }} {% if segment.tone == 'green' %}bg-emerald-400{% elif segment.tone == 'yellow' %}bg-amber-400{% elif segment.tone == 'orange' %}bg-orange-400{% elif segment.tone == 'red' %}bg-red-400{% else %}bg-zinc-600{% endif %}"></div>
+          </div>
+          <p class="mt-2 text-[11px] text-zinc-500">{% if segment.placeholder %}{{ segment.placeholder }}{% else %}{{ segment.count }} assets in segment{% endif %}</p>
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="rounded-2xl border border-zinc-800 bg-zinc-900/45 p-5 shadow-xl shadow-black/25 ring-1 ring-white/[0.03]">
+      <h2 class="text-sm font-semibold text-white">Change Since Last Run</h2>
+      <p class="mt-1 text-xs text-zinc-500">This section is present per plan; previous-run persistence is still pending.</p>
+      <div class="mt-4 grid gap-3 sm:grid-cols-2">
+        {% for item in dashboard.changes %}
+        <div class="rounded-xl border border-zinc-800 bg-zinc-950/45 p-4">
+          <p class="text-xs font-medium text-zinc-400">{{ item.label }}</p>
+          <p class="mt-2 font-mono text-2xl font-semibold text-zinc-500">{{ count_value(item.value) }}</p>
+          <p class="mt-1 text-[11px] text-zinc-600">{{ item.detail }}</p>
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+  </div>
+
+  <div class="grid gap-6 xl:grid-cols-2">
+    <section class="rounded-2xl border border-zinc-800 bg-zinc-900/45 p-5 shadow-xl shadow-black/25 ring-1 ring-white/[0.03]">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-semibold text-white">Data Quality Insights</h2>
+          <p class="mt-1 text-xs text-zinc-500">Matching reliability indicators that need attention.</p>
+        </div>
+        <span class="font-mono text-2xl font-semibold tabular-nums {% if dashboard.data_quality.total > 0 %}text-amber-200{% else %}text-emerald-300{% endif %}">{{ dashboard.data_quality.total }}</span>
+      </div>
+      <div class="mt-4 space-y-2">
+        {% for item in dashboard.data_quality["items"] %}
+        <a href="{{ item.href }}" class="flex items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-zinc-950/45 px-3 py-2.5 transition hover:border-teal-500/35 hover:bg-zinc-900/70">
+          <span class="text-sm text-zinc-300">{{ item.label }}</span>
+          <span class="font-mono text-sm font-semibold {% if item.count is none %}text-zinc-500{% elif item.count > 0 %}text-amber-200{% else %}text-emerald-300{% endif %}">{{ count_value(item.count) }}</span>
+        </a>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="rounded-2xl border border-zinc-800 bg-zinc-900/45 p-5 shadow-xl shadow-black/25 ring-1 ring-white/[0.03]">
+      <h2 class="text-sm font-semibold text-white">Action Queues</h2>
+      <p class="mt-1 text-xs text-zinc-500">Filtered queues that turn dashboard metrics into next actions.</p>
+      <div class="mt-4 grid gap-3 sm:grid-cols-2">
+        {% for queue in dashboard.action_queues %}
+        <a href="{{ queue.href }}" class="rounded-xl border border-zinc-800 bg-zinc-950/45 p-4 transition hover:border-teal-500/35 hover:bg-zinc-900/70">
+          <div class="flex items-start justify-between gap-3">
+            <h3 class="text-sm font-semibold text-zinc-100">{{ queue.title }}</h3>
+            <span class="font-mono text-lg font-semibold {% if queue.count is none %}text-zinc-500{% elif queue.count > 0 %}text-amber-200{% else %}text-emerald-300{% endif %}">{{ count_value(queue.count) }}</span>
+          </div>
+          <span class="mt-2 inline-flex rounded-full border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-zinc-400">{{ queue.severity }}</span>
+          <ul class="mt-3 space-y-1 text-[11px] text-zinc-500">
+            {% for example in queue.examples %}
+            <li class="truncate">{{ example }}</li>
+            {% endfor %}
+          </ul>
+          <p class="mt-3 text-xs font-semibold text-teal-300">View all</p>
+        </a>
+        {% endfor %}
+      </div>
+    </section>
+  </div>
+
+  <section class="rounded-2xl border border-zinc-800 bg-zinc-900/35 p-4 text-xs text-zinc-500 ring-1 ring-white/[0.03]">
+    Summary structures represented:
+    {% for item in dashboard.meta.summary_structures %}
+    <span class="ml-1 rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1 font-mono text-[11px] text-zinc-400">{{ item }}</span>
+    {% endfor %}
+  </section>
+</div>
+{% endblock %}

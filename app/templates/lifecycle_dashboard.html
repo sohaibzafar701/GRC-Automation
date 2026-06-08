@@ -1,0 +1,210 @@
+{% extends "base.html" %}
+{% block title %}Lifecycle Dashboard · Security Inventory Hub{% endblock %}
+
+{% macro tone(t) -%}
+  {%- if t == 'green' -%}border-emerald-500/30 bg-emerald-500/10 text-emerald-200
+  {%- elif t == 'yellow' -%}border-amber-500/30 bg-amber-500/10 text-amber-100
+  {%- elif t == 'orange' -%}border-orange-500/30 bg-orange-500/10 text-orange-100
+  {%- elif t == 'red' -%}border-red-500/30 bg-red-500/10 text-red-100
+  {%- else -%}border-zinc-700 bg-zinc-800/50 text-zinc-300{%- endif -%}
+{%- endmacro %}
+
+{% macro subtabs(active) %}
+<div class="flex items-center gap-1 rounded-lg bg-zinc-900/60 p-1 ring-1 ring-zinc-800 text-xs">
+  {% for key, label, href in [('dash','Dashboard','/lifecycle'),('results','Results','/lifecycle/results'),('ref','Reference','/lifecycle/technologies')] %}
+  <a href="{{ href }}" class="rounded-md px-3 py-1.5 font-medium {% if active==key %}bg-zinc-800 text-white{% else %}text-zinc-400 hover:text-zinc-200{% endif %}">{{ label }}</a>
+  {% endfor %}
+</div>
+{% endmacro %}
+
+{% block content %}
+<div class="space-y-5">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <p class="text-[11px] font-semibold uppercase tracking-[0.22em] text-teal-400/90">Technology Lifecycle &amp; Virtual Patching</p>
+      <h1 class="mt-1 text-2xl font-semibold tracking-tight text-white">Lifecycle Risk Dashboard</h1>
+    </div>
+    {{ subtabs('dash') }}
+  </div>
+
+  {% if success_message %}<div class="rounded-lg border border-emerald-900/50 bg-emerald-950/30 px-4 py-2.5 text-sm text-emerald-100">{{ success_message }}</div>{% endif %}
+  {% if warning_message %}<div class="rounded-lg border border-amber-900/50 bg-amber-950/30 px-4 py-2.5 text-sm text-amber-100">{{ warning_message }}</div>{% endif %}
+  {% if error_message %}<div class="rounded-lg border border-red-900/60 bg-red-950/40 px-4 py-2.5 text-sm text-red-200">{{ error_message }}</div>{% endif %}
+
+  {% if not ov.has_data %}
+  <div class="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-8 text-center">
+    <p class="text-sm text-zinc-400">No lifecycle data yet. Run reconciliation (with Lansweeper + Rapid7 + Trend Micro), then
+      <a href="/lifecycle/technologies" class="text-teal-300 underline">seed the reference from inventory</a>.</p>
+  </div>
+  {% else %}
+
+  <!-- Critical Actions Needed -->
+  <section class="overflow-hidden rounded-2xl border border-red-900/40 bg-gradient-to-br from-red-950/20 to-zinc-950 ring-1 ring-red-500/10">
+    <div class="flex items-center justify-between border-b border-zinc-800 px-4 py-2.5">
+      <h2 class="text-sm font-semibold text-white">Critical Actions Needed</h2>
+      <span class="font-mono text-[10px] text-zinc-500">run #{{ ov.run_id }} · {{ ov.total_assets }} assets</span>
+    </div>
+    {% if ov.actions %}
+    <div class="divide-y divide-zinc-800/60">
+      {% for a in ov.actions %}
+      <a href="{{ a.href }}" class="flex items-center gap-3 px-4 py-2 hover:bg-zinc-800/30">
+        <span class="inline-flex h-6 min-w-10 items-center justify-center rounded-md border {{ tone(a.tone) }} px-2 font-mono text-sm font-semibold tabular-nums">{{ a.count }}</span>
+        <span class="flex-1 text-xs"><span class="font-medium text-zinc-100">{{ a.label }}</span> <span class="text-zinc-500">— {{ a.reason }}</span></span>
+        <span class="rounded-full border {{ tone(a.tone) }} px-2 py-0.5 text-[10px] uppercase tracking-wide">{{ a.severity }}</span>
+        <span class="text-zinc-600">→</span>
+      </a>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="px-4 py-3 text-xs text-emerald-300">No critical actions — no EOL, exposed-critical, or stale-reference items in the latest run.</p>
+    {% endif %}
+  </section>
+
+  <!-- KPI strip -->
+  <section class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7">
+    {% for k in ov.kpis %}
+    <a href="{{ k.href }}" class="group rounded-xl border {{ tone(k.tone) }} p-3 ring-1 ring-white/[0.03] transition hover:-translate-y-0.5">
+      <p class="min-h-8 text-[10px] font-semibold uppercase tracking-wider opacity-80">{{ k.label }}</p>
+      <p class="mt-1 font-mono text-2xl font-semibold tabular-nums">{{ k.value }}</p>
+      <p class="mt-1 text-[10px] text-zinc-400/90">{{ k.sub }}</p>
+    </a>
+    {% endfor %}
+  </section>
+
+  <div class="grid gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(320px,1fr)]">
+    <!-- Posture matrix -->
+    <section class="overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/45 ring-1 ring-white/[0.03]">
+      <div class="border-b border-zinc-800 px-4 py-2.5">
+        <h2 class="text-sm font-semibold text-white">Lifecycle Posture by Technology Type</h2>
+        <p class="text-[11px] text-zinc-500">Detected technologies grouped by support state. Click a cell to view assets.</p>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="min-w-full text-xs">
+          <thead class="bg-zinc-950/70 text-[10px] uppercase tracking-wider text-zinc-500">
+            <tr>
+              <th class="px-3 py-2 text-left font-semibold">Type</th>
+              <th class="px-3 py-2 text-right font-semibold">Total</th>
+              {% for c in ov.matrix.columns %}<th class="px-3 py-2 text-right font-semibold">{{ c }}</th>{% endfor %}
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-zinc-800/70">
+            {% for row in ov.matrix.rows %}
+            <tr class="hover:bg-zinc-800/30">
+              <td class="px-3 py-2"><span class="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">{{ row.type }}</span></td>
+              <td class="px-3 py-2 text-right font-mono tabular-nums text-zinc-300">{{ row.total }}</td>
+              {% for cell in row.cells %}
+              <td class="px-3 py-2 text-right">
+                {% if cell.count %}
+                <span class="inline-block rounded border {{ tone(cell.tone) }} px-2 py-0.5 font-mono text-[11px] tabular-nums">{{ cell.count }}</span>
+                {% else %}<span class="text-zinc-700">·</span>{% endif %}
+              </td>
+              {% endfor %}
+            </tr>
+            {% else %}
+            <tr><td colspan="6" class="px-3 py-6 text-center text-zinc-500">No detected technologies.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Right column: severity + VP + scan -->
+    <div class="space-y-4">
+      <section class="rounded-2xl border border-zinc-800 bg-zinc-900/45 p-4 ring-1 ring-white/[0.03]">
+        <h2 class="text-sm font-semibold text-white">Findings by Severity</h2>
+        <div class="mt-3 space-y-1.5">
+          {% for s in ov.severity %}
+          <div class="flex items-center gap-2">
+            <span class="w-16 text-[11px] text-zinc-400">{{ s.label }}</span>
+            <div class="h-4 flex-1 overflow-hidden rounded bg-zinc-800">
+              <div class="h-full rounded {{ tone(s.tone) }}" style="width: {{ (s.count / (ov.total_assets or 1) * 100) | round(1) }}%"></div>
+            </div>
+            <span class="w-12 text-right font-mono text-xs tabular-nums text-zinc-200">{{ s.count }}</span>
+          </div>
+          {% endfor %}
+        </div>
+      </section>
+
+      <section class="rounded-2xl border border-zinc-800 bg-zinc-900/45 p-4 ring-1 ring-white/[0.03]">
+        <h2 class="text-sm font-semibold text-white">Virtual Patch Coverage <span class="text-[10px] font-normal text-zinc-500">(servers)</span></h2>
+        <div class="mt-3 grid grid-cols-2 gap-2">
+          {% for v in ov.vp_coverage %}
+          <div class="rounded-lg border {{ tone(v.tone) }} px-2.5 py-1.5">
+            <p class="font-mono text-lg font-semibold tabular-nums">{{ v.count }}</p>
+            <p class="text-[10px] opacity-80">{{ v.label }}</p>
+          </div>
+          {% endfor %}
+        </div>
+      </section>
+
+      <section class="rounded-2xl border border-zinc-800 bg-zinc-900/45 p-4 ring-1 ring-white/[0.03]">
+        <h2 class="text-sm font-semibold text-white">Vulnerability Scan Freshness</h2>
+        <div class="mt-3 grid grid-cols-3 gap-2">
+          {% for v in ov.scan_freshness %}
+          <div class="rounded-lg border {{ tone(v.tone) }} px-2 py-1.5 text-center">
+            <p class="font-mono text-lg font-semibold tabular-nums">{{ v.count }}</p>
+            <p class="text-[10px] opacity-80">{{ v.label }}</p>
+          </div>
+          {% endfor %}
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- Automation schedule -->
+  <section class="rounded-2xl border border-zinc-800 bg-zinc-900/45 p-4 ring-1 ring-white/[0.03]">
+    <div class="flex items-center justify-between">
+      <div>
+        <h2 class="text-sm font-semibold text-white">Automated Run Schedule</h2>
+        <p class="text-[11px] text-zinc-500">Daily/weekly read-only fetch → match → score → notify. Next run:
+          <span class="font-mono {% if schedule.enabled %}text-teal-300{% else %}text-zinc-500{% endif %}">{{ schedule.next_run }}</span></p>
+      </div>
+      <span class="rounded-full border {% if schedule.enabled %}border-emerald-500/30 bg-emerald-500/10 text-emerald-200{% else %}border-zinc-700 bg-zinc-800/50 text-zinc-400{% endif %} px-2.5 py-0.5 text-[10px] uppercase tracking-wide">{{ 'enabled' if schedule.enabled else 'disabled' }}</span>
+    </div>
+    <form method="post" action="/lifecycle/schedule" class="mt-3 flex flex-wrap items-end gap-3 text-xs">
+      <label class="flex items-center gap-1.5 text-zinc-300"><input type="checkbox" name="enabled" {% if schedule.enabled %}checked{% endif %} class="rounded border-zinc-600 bg-zinc-900 text-teal-500"> Enabled</label>
+      <label class="text-[10px] uppercase tracking-wider text-zinc-500">Cadence
+        <select name="cadence" class="mt-0.5 block rounded border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs text-zinc-100">
+          <option value="daily" {% if schedule.cadence=='daily' %}selected{% endif %}>Daily</option>
+          <option value="weekly" {% if schedule.cadence=='weekly' %}selected{% endif %}>Weekly</option>
+        </select></label>
+      <label class="text-[10px] uppercase tracking-wider text-zinc-500">Hour (PKT)
+        <input name="hour" type="number" min="0" max="23" value="{{ schedule.hour }}" class="mt-0.5 block w-16 rounded border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs text-zinc-100"></label>
+      <label class="text-[10px] uppercase tracking-wider text-zinc-500">Weekday
+        <select name="weekday" class="mt-0.5 block rounded border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs text-zinc-100">
+          {% for i, d in [(0,'Mon'),(1,'Tue'),(2,'Wed'),(3,'Thu'),(4,'Fri'),(5,'Sat'),(6,'Sun')] %}
+          <option value="{{ i }}" {% if schedule.weekday==i %}selected{% endif %}>{{ d }}</option>{% endfor %}
+        </select></label>
+      <label class="flex items-center gap-1.5 text-zinc-300"><input type="checkbox" name="tool_rapid7" {% if 'rapid7' in schedule.tools %}checked{% endif %} class="rounded border-zinc-600 bg-zinc-900 text-teal-500"> Rapid7</label>
+      <label class="flex items-center gap-1.5 text-zinc-300"><input type="checkbox" name="tool_trendmicro" {% if 'trendmicro' in schedule.tools %}checked{% endif %} class="rounded border-zinc-600 bg-zinc-900 text-teal-500"> Trend Micro</label>
+      <button class="rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-500">Save schedule</button>
+    </form>
+  </section>
+
+  <!-- CVE-level virtual-patch sync -->
+  <section class="rounded-2xl border border-zinc-800 bg-zinc-900/45 p-4 ring-1 ring-white/[0.03]">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h2 class="text-sm font-semibold text-white">CVE-level Virtual-Patch Matching <span class="text-[10px] font-normal text-zinc-500">(Rapid7 SQL report)</span></h2>
+        <p class="text-[11px] text-zinc-500">
+          {% if cve_sync.status == 'complete' %}
+            Last sync: <span class="font-mono text-teal-300">{{ cve_sync.last_sync[:19] }}</span> · {{ cve_sync.rows }} asset-CVE rows · {{ cve_sync.distinct_cves }} distinct CVEs
+          {% elif cve_sync.status == 'running' %}
+            <span class="text-amber-300">Sync running…</span> the report can take several minutes; refresh to update.
+          {% elif cve_sync.status == 'failed' %}
+            <span class="text-red-300">Last sync failed:</span> {{ cve_sync.error }}
+          {% else %}
+            Not yet synced. Without it, the vulnerable/virtually-patched split is asset-level (counts), not CVE-precise.
+          {% endif %}
+        </p>
+      </div>
+      <form method="post" action="/lifecycle/cve-sync">
+        <button {% if cve_sync.status == 'running' %}disabled{% endif %} class="rounded-lg border border-zinc-700 bg-zinc-800/70 px-3 py-2 text-xs font-semibold text-zinc-200 hover:border-teal-500/40 disabled:opacity-50">
+          {{ 'Syncing…' if cve_sync.status == 'running' else 'Sync CVEs now' }}
+        </button>
+      </form>
+    </div>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

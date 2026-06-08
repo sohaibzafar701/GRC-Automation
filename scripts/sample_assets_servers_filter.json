@@ -1,0 +1,28 @@
+{
+  "resources": [
+    {
+      "id": 900001,
+      "hostName": "srv-lin-01",
+      "os": "Debian Linux 11.5",
+      "riskScore": 1.0,
+      "addresses": [{"ip": "10.0.0.1"}],
+      "assessedForVulnerabilities": true
+    },
+    {
+      "id": 900002,
+      "hostName": "ws-win11",
+      "os": "Microsoft Windows 11 23H2",
+      "riskScore": 2.0,
+      "addresses": [{"ip": "10.0.0.2"}],
+      "assessedForVulnerabilities": false
+    },
+    {
+      "id": 900003,
+      "hostName": "ws-srv-22",
+      "os": "Microsoft Windows Server 2022 21H2",
+      "riskScore": 3.0,
+      "addresses": [{"ip": "10.0.0.3"}],
+      "assessedForVulnerabilities": true
+    }
+  ]
+}

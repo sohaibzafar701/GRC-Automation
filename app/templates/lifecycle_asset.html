@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% block title %}{{ d.posture.hostname }} · Lifecycle · Security Inventory Hub{% endblock %}
+
+{% macro tone(t) -%}
+  {%- if t == 'green' -%}border-emerald-500/30 bg-emerald-500/10 text-emerald-200
+  {%- elif t == 'yellow' -%}border-amber-500/30 bg-amber-500/10 text-amber-100
+  {%- elif t == 'orange' -%}border-orange-500/30 bg-orange-500/10 text-orange-100
+  {%- elif t == 'red' -%}border-red-500/30 bg-red-500/10 text-red-100
+  {%- else -%}border-zinc-700 bg-zinc-800/50 text-zinc-300{%- endif -%}
+{%- endmacro %}
+{% macro sevtone(s) -%}{{ {'critical':'red','high':'orange','medium':'yellow','low':'gray','info':'gray'}.get(s,'gray') }}{%- endmacro %}
+{% set p = d.posture %}
+
+{% block content %}
+<div class="space-y-4">
+  <div class="flex items-center justify-between gap-3">
+    <div class="min-w-0">
+      <a href="/lifecycle/results" class="text-[11px] text-zinc-500 hover:text-teal-300">← Results</a>
+      <h1 class="mt-0.5 truncate text-2xl font-semibold tracking-tight text-white">{{ p.hostname or '(unknown host)' }}</h1>
+      <p class="font-mono text-[11px] text-zinc-500">{{ p.ip_address }} · {{ p.asset_type }} · asset {{ p.lansweeper_asset_id }}</p>
+    </div>
+    <span class="rounded-xl border {{ tone(d.risk_tone) }} px-4 py-2 text-center">
+      <span class="block font-mono text-2xl font-semibold tabular-nums">{{ p.risk_score|int }}</span>
+      <span class="block text-[10px] uppercase tracking-wider opacity-80">risk</span>
+    </span>
+  </div>
+
+  <!-- posture summary -->
+  <section class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+    {% set cells = [
+      ('Lifecycle', p.lifecycle_status, d.lifecycle_tone),
+      ('Patch state', p.patch_status, 'red' if p.patch_status=='exposed' else ('yellow' if p.patch_status=='vulnerable_protected' else 'gray')),
+      ('Virtual patch', p.vp_status, d.vp_tone),
+      ('IPS mode', p.tm_mode or '—', 'green' if p.tm_mode=='prevent' else ('yellow' if p.tm_mode=='detect' else 'gray')),
+      ('Crit / High vulns', (p.vuln_critical|string) + ' / ' + (p.vuln_high|string), 'red' if p.vuln_critical else 'gray'),
+      ('TM agent', ('online' if p.tm_agent_online else 'offline/none'), 'green' if p.tm_agent_online else 'gray'),
+    ] %}
+    {% for label, val, t in cells %}
+    <div class="rounded-xl border {{ tone(t) }} p-3 ring-1 ring-white/[0.03]">
+      <p class="text-[10px] font-semibold uppercase tracking-wider opacity-75">{{ label }}</p>
+      <p class="mt-1 truncate font-mono text-sm font-semibold">{{ val }}</p>
+    </div>
+    {% endfor %}
+  </section>
+
+  <div class="grid gap-4 lg:grid-cols-2">
+    <!-- findings -->
+    <section class="rounded-2xl border border-zinc-800 bg-zinc-900/45 ring-1 ring-white/[0.03]">
+      <div class="border-b border-zinc-800 px-4 py-2.5"><h2 class="text-sm font-semibold text-white">Findings ({{ d.findings|length }})</h2></div>
+      <div class="divide-y divide-zinc-800/60">
+        {% for f in d.findings %}
+        <div class="flex items-start gap-2 px-4 py-2 text-[11px]">
+          <span class="mt-0.5 rounded border {{ tone(sevtone(f.severity)) }} px-1.5 py-0 text-[9px] uppercase">{{ f.severity }}</span>
+          <span class="text-zinc-300">{{ f.title }}</span>
+        </div>
+        {% else %}<p class="px-4 py-3 text-[11px] text-zinc-500">No findings.</p>{% endfor %}
+      </div>
+    </section>
+
+    <!-- detected technologies -->
+    <section class="rounded-2xl border border-zinc-800 bg-zinc-900/45 ring-1 ring-white/[0.03]">
+      <div class="border-b border-zinc-800 px-4 py-2.5"><h2 class="text-sm font-semibold text-white">Detected Technologies ({{ d.techs|length }})</h2></div>
+      <div class="overflow-x-auto">
+        <table class="min-w-full text-left text-xs">
+          <thead class="bg-zinc-950/70 text-[10px] uppercase tracking-wider text-zinc-500">
+            <tr><th class="px-3 py-1.5">Type</th><th class="px-3 py-1.5">Technology</th><th class="px-3 py-1.5">Version</th><th class="px-3 py-1.5">Status</th><th class="px-3 py-1.5">Source</th></tr>
+          </thead>
+          <tbody class="divide-y divide-zinc-800/60">
+            {% for t in d.techs %}
+            <tr>
+              <td class="px-3 py-1.5"><span class="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">{{ t.technology_type }}</span></td>
+              <td class="px-3 py-1.5 text-zinc-200">{{ t.technology_name }}</td>
+              <td class="px-3 py-1.5 font-mono text-teal-300">{{ t.detected_version or '—' }}</td>
+              <td class="px-3 py-1.5"><span class="rounded border {{ tone({'eol':'red','eos':'red','supported':'green'}.get(t.lifecycle_status,'gray')) }} px-1.5 py-0.5 text-[10px]">{{ t.lifecycle_status }}</span></td>
+              <td class="px-3 py-1.5 text-[10px] text-zinc-500">{{ t.source }}</td>
+            </tr>
+            {% else %}<tr><td colspan="5" class="px-3 py-4 text-center text-zinc-500">None detected.</td></tr>{% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <!-- open CVEs (from Rapid7 report) with virtual-patch coverage -->
+  {% if d.cves %}
+  <section class="rounded-2xl border border-zinc-800 bg-zinc-900/45 ring-1 ring-white/[0.03]">
+    <div class="flex items-center justify-between border-b border-zinc-800 px-4 py-2.5">
+      <h2 class="text-sm font-semibold text-white">Open CVEs &amp; Virtual-Patch Coverage</h2>
+      <span class="font-mono text-[10px] text-zinc-500">{{ p.cve_virtually_patched }} of {{ p.cve_open }} covered · {{ p.cve_exposed }} exposed</span>
+    </div>
+    <div class="max-h-96 overflow-auto">
+      <table class="min-w-full text-left text-xs">
+        <thead class="sticky top-0 bg-zinc-950/80 text-[10px] uppercase tracking-wider text-zinc-500 backdrop-blur">
+          <tr><th class="px-3 py-1.5">CVE</th><th class="px-3 py-1.5">Severity</th><th class="px-3 py-1.5">CVSS</th><th class="px-3 py-1.5">Virtual patch</th></tr>
+        </thead>
+        <tbody class="divide-y divide-zinc-800/60">
+          {% for c in d.cves %}
+          <tr class="hover:bg-zinc-800/30">
+            <td class="px-3 py-1.5 font-mono text-[11px] text-zinc-300">{{ c.cve_id }}</td>
+            <td class="px-3 py-1.5"><span class="rounded border {{ tone({'critical':'red','high':'orange','medium':'yellow'}.get(c.severity,'gray')) }} px-1.5 py-0.5 text-[10px]">{{ c.severity or '—' }}</span></td>
+            <td class="px-3 py-1.5 font-mono text-[10px] text-zinc-400">{{ '%.1f'|format(c.cvss) if c.cvss else '—' }}</td>
+            <td class="px-3 py-1.5">
+              {% if c.covered %}<span class="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] text-emerald-200">covered (prevent)</span>
+              {% else %}<span class="rounded border border-red-500/30 bg-red-500/10 px-1.5 py-0.5 text-[10px] text-red-200">exposed</span>{% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="border-t border-zinc-800 px-3 py-1.5 text-[10px] text-zinc-600">Showing up to 1000 CVEs (covered first). Source: Rapid7 SQL report × Trend Micro prevent-mode IPS rules.</div>
+  </section>
+  {% endif %}
+
+  <!-- applied virtual-patch rules -->
+  <section class="rounded-2xl border border-zinc-800 bg-zinc-900/45 ring-1 ring-white/[0.03]">
+    <div class="flex items-center justify-between border-b border-zinc-800 px-4 py-2.5">
+      <h2 class="text-sm font-semibold text-white">Applied Virtual-Patch (IPS) Rules</h2>
+      <span class="font-mono text-[10px] text-zinc-500">showing {{ d.rules|length }} of {{ d.rule_total }} (CVE-mapped)</span>
+    </div>
+    <div class="max-h-96 overflow-auto">
+      <table class="min-w-full text-left text-xs">
+        <thead class="sticky top-0 bg-zinc-950/80 text-[10px] uppercase tracking-wider text-zinc-500 backdrop-blur">
+          <tr><th class="px-3 py-1.5">Rule</th><th class="px-3 py-1.5">Name</th><th class="px-3 py-1.5">Mapped CVE(s)</th><th class="px-3 py-1.5">Sev</th><th class="px-3 py-1.5">Mode</th><th class="px-3 py-1.5">Updated</th></tr>
+        </thead>
+        <tbody class="divide-y divide-zinc-800/60">
+          {% for r in d.rules %}
+          <tr class="hover:bg-zinc-800/30">
+            <td class="px-3 py-1.5 font-mono text-[11px] text-zinc-400">{{ r.rule_id }}</td>
+            <td class="px-3 py-1.5 max-w-[260px] truncate text-zinc-300" title="{{ r.rule_name }}">{{ r.rule_name }}</td>
+            <td class="px-3 py-1.5 font-mono text-[10px] text-teal-300/90 max-w-[200px] truncate" title="{{ r.mapped_cve }}">{{ r.mapped_cve }}</td>
+            <td class="px-3 py-1.5 text-[10px] text-zinc-400">{{ r.severity }}</td>
+            <td class="px-3 py-1.5"><span class="rounded border {{ tone('green' if r.mode=='prevent' else ('yellow' if r.mode=='detect' else 'gray')) }} px-1.5 py-0.5 text-[10px]">{{ r.mode }}</span></td>
+            <td class="px-3 py-1.5 font-mono text-[10px] text-zinc-500">{{ r.rule_updated_at.strftime('%Y-%m-%d') if r.rule_updated_at else '—' }}</td>
+          </tr>
+          {% else %}<tr><td colspan="6" class="px-3 py-4 text-center text-zinc-500">No CVE-mapped virtual-patch rules applied (asset may not be a Workload Security server).</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}

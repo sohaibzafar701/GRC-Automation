@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% block title %}Lifecycle Results · Security Inventory Hub{% endblock %}
+
+{% macro tone(t) -%}
+  {%- if t == 'green' -%}border-emerald-500/30 bg-emerald-500/10 text-emerald-200
+  {%- elif t == 'yellow' -%}border-amber-500/30 bg-amber-500/10 text-amber-100
+  {%- elif t == 'orange' -%}border-orange-500/30 bg-orange-500/10 text-orange-100
+  {%- elif t == 'red' -%}border-red-500/30 bg-red-500/10 text-red-100
+  {%- else -%}border-zinc-700 bg-zinc-800/50 text-zinc-300{%- endif -%}
+{%- endmacro %}
+
+{% set f = res.filters %}
+{% macro qs(over) %}{% set merged = {'run': res.run_id, 'status': f.status, 'finding': f.finding, 'vp': f.vp, 'type': f.asset_type, 'q': f.search} %}{% for k,v in over.items() %}{% set _ = merged.update({k:v}) %}{% endfor %}{% for k,v in merged.items() %}{% if v and v not in ('all','') %}{{ k }}={{ v }}{% if not loop.last %}&{% endif %}{% endif %}{% endfor %}{% endmacro %}
+
+{% block content %}
+<div class="space-y-4">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <p class="text-[11px] font-semibold uppercase tracking-[0.22em] text-teal-400/90">Lifecycle</p>
+      <h1 class="mt-1 text-2xl font-semibold tracking-tight text-white">Asset Lifecycle &amp; Patch Posture</h1>
+    </div>
+    <div class="flex items-center gap-1 rounded-lg bg-zinc-900/60 p-1 ring-1 ring-zinc-800 text-xs">
+      <a href="/lifecycle" class="rounded-md px-3 py-1.5 font-medium text-zinc-400 hover:text-zinc-200">Dashboard</a>
+      <a href="/lifecycle/results" class="rounded-md px-3 py-1.5 font-medium bg-zinc-800 text-white">Results</a>
+      <a href="/lifecycle/technologies" class="rounded-md px-3 py-1.5 font-medium text-zinc-400 hover:text-zinc-200">Reference</a>
+    </div>
+  </div>
+
+  {% if not res.has_data %}
+  <div class="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-8 text-center text-sm text-zinc-400">No lifecycle data yet.</div>
+  {% else %}
+
+  <!-- Filter bar -->
+  <form method="get" action="/lifecycle/results" class="flex flex-wrap items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900/40 px-3 py-2 text-xs">
+    <input type="hidden" name="run" value="{{ res.run_id }}">
+    <span class="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Lifecycle</span>
+    {% for s,lbl in [('all','All'),('eol','EOL/EOS'),('supported','Supported'),('unknown','Unknown')] %}
+    <a href="/lifecycle/results?{{ qs({'status':s,'finding':''}) }}" class="rounded-md px-2 py-1 font-medium {% if f.status==s %}bg-teal-600/25 text-teal-200 ring-1 ring-teal-500/30{% else %}bg-zinc-800/60 text-zinc-400 hover:text-zinc-200{% endif %}">{{ lbl }}</a>
+    {% endfor %}
+    <span class="ml-2 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Virtual patch</span>
+    {% for s,lbl in [('all','All'),('covered','Prevent'),('detect_only','Detect'),('not_covered','None')] %}
+    <a href="/lifecycle/results?{{ qs({'vp':s}) }}" class="rounded-md px-2 py-1 font-medium {% if f.vp==s %}bg-teal-600/25 text-teal-200 ring-1 ring-teal-500/30{% else %}bg-zinc-800/60 text-zinc-400 hover:text-zinc-200{% endif %}">{{ lbl }}</a>
+    {% endfor %}
+    {% if f.finding %}
+    <a href="/lifecycle/results?{{ qs({'finding':''}) }}" class="rounded-md bg-orange-600/25 px-2 py-1 font-medium text-orange-200 ring-1 ring-orange-500/30">finding: {{ f.finding }} ✕</a>
+    {% endif %}
+    <div class="ml-auto flex items-center gap-2">
+      <input name="q" value="{{ f.search }}" placeholder="host / IP…" class="w-40 rounded border border-zinc-700 bg-zinc-950 px-2 py-1 text-zinc-100">
+      <input type="hidden" name="status" value="{{ f.status }}"><input type="hidden" name="vp" value="{{ f.vp }}">
+      <input type="hidden" name="finding" value="{{ f.finding }}"><input type="hidden" name="type" value="{{ f.asset_type }}">
+      <button class="rounded border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-zinc-200">Search</button>
+      <a href="/lifecycle/results/export.csv?{{ qs({}) }}" class="rounded border border-zinc-700 bg-zinc-800/60 px-2.5 py-1 font-semibold text-zinc-200 hover:border-teal-500/40">CSV</a>
+    </div>
+  </form>
+
+  <p class="text-[11px] text-zinc-500">Showing {{ res.shown }} of {{ res.total }} assets (sorted by risk). Click a row to expand findings &amp; technologies.</p>
+
+  <section class="overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/40 ring-1 ring-white/[0.03]">
+    <div class="overflow-x-auto">
+      <table class="min-w-full text-left text-xs">
+        <thead class="sticky top-0 z-10 bg-zinc-950/90 text-[10px] uppercase tracking-wider text-zinc-500 backdrop-blur">
+          <tr>
+            <th class="px-2 py-2 font-semibold">Risk</th>
+            <th class="px-3 py-2 font-semibold">Host</th>
+            <th class="px-3 py-2 font-semibold">IP</th>
+            <th class="px-3 py-2 font-semibold">Type</th>
+            <th class="px-3 py-2 font-semibold">OS</th>
+            <th class="px-3 py-2 font-semibold">Lifecycle</th>
+            <th class="px-3 py-2 font-semibold">Databases</th>
+            <th class="px-3 py-2 text-right font-semibold">Vulns C/H</th>
+            <th class="px-3 py-2 font-semibold">Virtual patch</th>
+            <th class="px-3 py-2 font-semibold">Patch state</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-zinc-800/70">
+          {% for r in res.rows %}
+          <tr class="cursor-pointer odd:bg-zinc-900/20 hover:bg-zinc-800/40" onclick="document.getElementById('d-{{ r.id }}').classList.toggle('hidden')">
+            <td class="px-2 py-1.5"><span class="inline-block w-9 rounded border {{ tone(r.risk_tone) }} text-center font-mono text-[11px] font-semibold tabular-nums">{{ r.risk_score|int }}</span></td>
+            <td class="px-3 py-1.5 max-w-[220px] truncate font-medium text-zinc-100" title="{{ r.hostname }}">{{ r.hostname }}</td>
+            <td class="px-3 py-1.5 font-mono text-[11px] text-zinc-400">{{ r.ip }}</td>
+            <td class="px-3 py-1.5 text-[10px] text-zinc-400">{{ r.asset_type }}</td>
+            <td class="px-3 py-1.5 max-w-[160px] truncate text-zinc-300" title="{{ r.os }} {{ r.os_build }}">{{ r.os or '—' }}{% if r.os_build %} <span class="text-zinc-600">b{{ r.os_build }}</span>{% endif %}</td>
+            <td class="px-3 py-1.5"><span class="rounded border {{ tone(r.lifecycle_tone) }} px-1.5 py-0.5 text-[10px]">{{ r.lifecycle_status }}</span></td>
+            <td class="px-3 py-1.5 text-[11px] text-zinc-300">
+              {% if r.dbs %}{{ r.dbs[0] }}{% if r.dbs|length > 1 %} <span class="text-zinc-500">+{{ r.dbs|length - 1 }}</span>{% endif %}{% else %}<span class="text-zinc-700">—</span>{% endif %}
+            </td>
+            <td class="px-3 py-1.5 text-right font-mono text-[11px] tabular-nums">
+              {% if r.vuln_critical %}<span class="text-red-300">{{ r.vuln_critical }}</span>{% else %}<span class="text-zinc-600">0</span>{% endif %}<span class="text-zinc-600">/</span>{% if r.vuln_high %}<span class="text-orange-300">{{ r.vuln_high }}</span>{% else %}<span class="text-zinc-600">0</span>{% endif %}
+            </td>
+            <td class="px-3 py-1.5">
+              <span class="rounded border {{ tone(r.vp_tone) }} px-1.5 py-0.5 text-[10px]">{{ r.vp_status }}{% if r.tm_mode and r.vp_status not in ('n/a','not_covered') %} · {{ r.tm_mode }}{% endif %}</span>
+            </td>
+            <td class="px-3 py-1.5 text-[10px] {% if r.patch_status=='exposed' %}text-red-300{% elif r.patch_status=='vulnerable_protected' %}text-amber-200{% else %}text-zinc-500{% endif %}">{{ r.patch_status }}{% if r.scan_stale %} <span class="text-amber-400" title="stale scan">⚠</span>{% endif %}</td>
+          </tr>
+          <tr id="d-{{ r.id }}" class="hidden bg-zinc-950/60">
+            <td colspan="10" class="px-4 py-3">
+              <div class="grid gap-4 md:grid-cols-2">
+                <div>
+                  <p class="mb-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Findings ({{ r.findings|length }})</p>
+                  {% if r.findings %}
+                  <ul class="space-y-1">
+                    {% for fd in r.findings %}
+                    <li class="flex items-start gap-2 text-[11px]">
+                      <span class="mt-0.5 rounded border {{ tone(fd.tone) }} px-1.5 py-0 text-[9px] uppercase">{{ fd.severity }}</span>
+                      <span class="text-zinc-300">{{ fd.title }}</span>
+                    </li>
+                    {% endfor %}
+                  </ul>
+                  {% else %}<p class="text-[11px] text-zinc-500">No findings.</p>{% endif %}
+                </div>
+                <div>
+                  <p class="mb-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Detected technologies</p>
+                  <p class="text-[11px] text-zinc-300">OS: {{ r.os or '—' }}{% if r.os_build %} (build {{ r.os_build }}){% endif %}</p>
+                  {% if r.dbs %}<p class="mt-0.5 text-[11px] text-zinc-300">DB: {{ r.dbs | join(', ') }}</p>{% endif %}
+                  <a href="/lifecycle/asset/{{ r.asset_id }}?run={{ res.run_id }}" class="mt-2 inline-block rounded border border-zinc-700 bg-zinc-800/60 px-2 py-1 text-[11px] font-semibold text-teal-300 hover:border-teal-500/40">Full asset detail →</a>
+                </div>
+              </div>
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="10" class="px-3 py-8 text-center text-sm text-zinc-500">No assets match these filters.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}
